@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Git 入门教程 - 游戏存档式教学</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Microsoft YaHei', sans-serif; background: #0d1117; color: #c9d1d9; min-height: 100vh; }
+.header { background: #161b22; border-bottom: 1px solid #30363d; padding: 16px 24px; }
+.header h1 { color: #58a6ff; font-size: 20px; }
+.steps { display: flex; gap: 8px; padding: 16px 24px; background: #161b22; border-bottom: 1px solid #30363d; }
+.step { padding: 8px 16px; border-radius: 6px; cursor: pointer; border: 1px solid #30363d; background: #0d1117; color: #8b949e; transition: all 0.2s; }
+.step:hover { border-color: #58a6ff; color: #c9d1d9; }
+.step.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.step.done { border-color: #3fb950; color: #3fb950; }
+.main { display: flex; gap: 20px; padding: 20px 24px; height: calc(100vh - 140px); }
+.panel { flex: 1; background: #161b22; border: 1px solid #30363d; border-radius: 8px; display: flex; flex-direction: column; }
+.panel-title { padding: 10px 16px; background: #1c2128; border-bottom: 1px solid #30363d; font-weight: bold; font-size: 14px; border-radius: 8px 8px 0 0; }
+.panel-content { padding: 16px; flex: 1; overflow-y: auto; font-family: 'Consolas', 'Courier New', monospace; font-size: 13px; line-height: 1.8; }
+.sim { flex: 0 0 500px; }
+.explanation { flex: 0 0 350px; }
+.file-item { padding: 4px 8px; border-radius: 4px; margin: 2px 0; cursor: pointer; transition: background 0.2s; display: flex; align-items: center; gap: 8px; }
+.file-item:hover { background: #1c2128; }
+.file-modified { color: #d2991d; }
+.file-staged { color: #3fb950; }
+.file-committed { color: #c9d1d9; }
+.btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #30363d; background: #21262d; color: #c9d1d9; cursor: pointer; font-size: 13px; margin: 4px; transition: all 0.2s; }
+.btn:hover { background: #30363d; }
+.btn.primary { background: #238636; border-color: #238636; color: #fff; }
+.btn.primary:hover { background: #2ea043; }
+.btn.danger { background: #da3633; border-color: #da3633; color: #fff; }
+.btn.danger:hover { background: #f85149; }
+.cmd-line { color: #58a6ff; }
+.cmd-output { color: #8b949e; padding-left: 16px; }
+.commit-box { border: 1px solid #30363d; border-radius: 4px; padding: 8px; margin: 4px 0; background: #0d1117; }
+.commit-hash { color: #58a6ff; font-size: 12px; }
+.commit-msg { color: #c9d1d9; }
+.commit-arrow { color: #8b949e; margin: 0 8px; }
+.explain-text { font-size: 14px; line-height: 1.8; color: #c9d1d9; }
+.explain-text strong { color: #58a6ff; }
+.explain-text .emoji { font-size: 18px; }
+.highlight { background: #1f6feb33; padding: 2px 6px; border-radius: 3px; color: #58a6ff; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-left: 6px; }
+.tag.modified { background: #9e6a0322; color: #d2991d; border: 1px solid #9e6a03; }
+.tag.staged { background: #3fb95022; color: #3fb950; border: 1px solid #3fb950; }
+.tag.committed { background: #58a6ff22; color: #58a6ff; border: 1px solid #58a6ff; }
+.commands-bar { padding: 10px 16px; border-top: 1px solid #30363d; display: flex; gap: 8px; flex-wrap: wrap; }
+.progress { display: flex; gap: 8px; align-items: center; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.animate { animation: fadeIn 0.3s ease; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🐾 Git 入门 — 把代码当游戏存档</h1>
+</div>
+
+<div class="steps" id="steps">
+  <div class="step active" onclick="switchStep(0)">1️⃣ 初始状态</div>
+  <div class="step" onclick="switchStep(1)">2️⃣ git init 开始追踪</div>
+  <div class="step" onclick="switchStep(2)">3️⃣ git add 放入暂存区</div>
+  <div class="step" onclick="switchStep(3)">4️⃣ git commit 存档！</div>
+  <div class="step" onclick="switchStep(4)">5️⃣ 继续改 & 第二次存档</div>
+  <div class="step" onclick="switchStep(5)">6️⃣ git log 看历史</div>
+  <div class="step" onclick="switchStep(6)">7️⃣ git restore 回档！</div>
+</div>
+
+<div class="main">
+  <div class="panel sim">
+    <div class="panel-title">📂 你的项目文件夹 — C:\my-project\</div>
+    <div class="panel-content" id="files"></div>
+    <div class="commands-bar" id="commands"></div>
+  </div>
+  <div class="panel explanation">
+    <div class="panel-title">💡 解释（说人话版）</div>
+    <div class="panel-content explain-text" id="explanation"></div>
+  </div>
+</div>
+
+<script>
+// ===== Game State =====
+let state = {
+  step: 0,
+  files: [
+    { name: 'index.html', content: '<h1>你好世界</h1>', status: 'working' },
+    { name: 'style.css', content: 'h1 { color: red; }', status: 'working' },
+    { name: 'app.js', content: 'console.log("Hello!");', status: 'working' },
+  ],
+  staged: [],      // files in staging area
+  commits: [],     // [{id, msg, files: [{name, content}]}]
+  repoInit: false,
+};
+
+function getFileStatus(fname) {
+  const inStaged = state.staged.find(f => f.name === fname);
+  if (inStaged) return 'staged';
+  // Check if file differs from last commit
+  const lastCommit = state.commits[state.commits.length - 1];
+  if (lastCommit) {
+    const inCommit = lastCommit.files.find(f => f.name === fname);
+    const current = state.files.find(f => f.name === fname);
+    if (inCommit && current && inCommit.content !== current.content) return 'modified';
+    if (inCommit && current && inCommit.content === current.content) return 'committed';
+    if (!inCommit && current) return 'modified'; // new file
+  }
+  return 'working';
+}
+
+function renderFiles() {
+  const el = document.getElementById('files');
+  if (!state.repoInit && state.step >= 1) {
+    state.repoInit = true;
+  }
+  
+  let html = '';
+  if (state.repoInit) {
+    html += '<div style="color:#8b949e;margin-bottom:8px;">📁 .git/ <span style="color:#3fb950;">(git 的存档数据库，别动它)</span></div>';
+  }
+  
+  state.files.forEach((f, i) => {
+    const status = getFileStatus(f.name);
+    let tag = '';
+    let cls = '';
+    if (status === 'modified') { tag = '<span class="tag modified">已修改</span>'; cls = 'file-modified'; }
+    else if (status === 'staged') { tag = '<span class="tag staged">待存档</span>'; cls = 'file-staged'; }
+    else if (status === 'committed') { tag = '<span class="tag committed">已存档</span>'; cls = 'file-committed'; }
+    
+    html += `<div class="file-item ${cls}">
+      <span>📄</span> <span>${f.name}</span> ${tag}
+      <span style="color:#8b949e;font-size:11px;margin-left:auto;">${f.content.substring(0,40)}...</span>
+    </div>`;
+  });
+  
+  // Show staging area
+  if (state.staged.length > 0) {
+    html += '<div style="margin-top:12px;padding-top:8px;border-top:1px dashed #30363d;color:#8b949e;">📦 暂存区（准备存档的文件）：</div>';
+    state.staged.forEach(f => {
+      html += `<div class="file-item file-staged">✅ ${f.name} <span style="color:#8b949e;font-size:11px;margin-left:auto;">${f.content.substring(0,40)}...</span></div>`;
+    });
+  }
+  
+  // Show commits
+  if (state.commits.length > 0) {
+    html += '<div style="margin-top:12px;padding-top:8px;border-top:1px dashed #3fb950;color:#3fb950;">💾 存档记录：</div>';
+    state.commits.slice().reverse().forEach((c, i) => {
+      html += `<div class="commit-box animate">
+        <span class="commit-hash">${c.id}</span>
+        <span class="commit-msg">${c.msg}</span>
+        <div style="color:#8b949e;font-size:11px;">文件: ${c.files.map(f=>f.name).join(', ')}</div>
+      </div>`;
+    });
+  }
+  
+  el.innerHTML = html;
+}
+
+function renderCommands() {
+  const el = document.getElementById('commands');
+  const step = state.step;
+  
+  let btns = '';
+  if (step === 0) {
+    btns = `<button class="btn primary" onclick="nextStep()">👉 下一步：开始追踪项目</button>`;
+  } else if (step === 1) {
+    btns = `
+      <button class="btn primary" onclick="initRepo()">🔧 git init — 初始化</button>
+      <span style="color:#8b949e;font-size:12px;margin-left:8px;">先点这个！创建 .git 文件夹</span>
+    `;
+  } else if (step === 2) {
+    btns = `
+      <button class="btn" onclick="editFile()">✏️ 修改 index.html</button>
+      <button class="btn primary" onclick="stageFile()">📦 git add — 放入暂存区</button>
+    `;
+  } else if (step === 3) {
+    btns = `
+      <button class="btn primary" onclick="commit()">💾 git commit — 存档！</button>
+    `;
+  } else if (step === 4) {
+    btns = `
+      <button class="btn" onclick="editAllFiles()">✏️ 修改所有文件</button>
+      <button class="btn primary" onclick="stageAndCommit()">📦 git add + commit — 一键存档</button>
+    `;
+  } else if (step === 5) {
+    btns = `
+      <button class="btn primary" onclick="showLog()">📜 git log — 查看所有存档</button>
+    `;
+  } else if (step === 6) {
+    btns = `
+      <button class="btn danger" onclick="restore()">⏪ git restore — 回到上一个存档！</button>
+    `;
+  }
+  
+  el.innerHTML = btns;
+}
+
+function renderExplanation() {
+  const el = document.getElementById('explanation');
+  const texts = [
+    `<strong>🎯 现在：普通文件夹</strong><br><br>
+    这是你的项目，有 3 个文件。<br>
+    和普通文件夹没有任何区别。<br><br>
+    <strong>问题来了：</strong><br>
+    如果改坏了 index.html，你还能找回原来的版本吗？<br><br>
+    <span style="color:#f85149;">❌ 不能。因为你没有存档。</span><br><br>
+    👉 点右下角的按钮进入下一步。`,
+    
+    `<strong>🔧 git init = 开存档功能</strong><br><br>
+    这个命令会在你的项目里创建一个 <span class="highlight">.git</span> 隐藏文件夹。<br><br>
+    <strong>类比游戏：</strong><br>
+    🎮 就像你刚进游戏，系统说"存档功能已开启"。<br>
+    但你还没有存过档。<br><br>
+    这个 .git 文件夹就是你的 <span style="color:#3fb950;">存档数据库</span>，<br>
+    以后所有的存档都放在里面。<br><br>
+    👉 点右下角的「git init」按钮试试。`,
+    
+    `<strong>📦 git add = 选择要存档的东西</strong><br><br>
+    git 的存档分 <strong>两步</strong>：<br><br>
+    <strong>第 1 步：git add</strong><br>
+    把你改过的文件放进「暂存区」<br>
+    = 告诉 git："这些文件下次存档时要包含进去"<br><br>
+    <strong>类比：</strong><br>
+    📸 就像拍照前，先框选你要拍什么。<br>
+    不在框里的不会被存档。<br><br>
+    👉 先点「修改 index.html」然后点「git add」。`,
+    
+    `<strong>💾 git commit = 正式存档！</strong><br><br>
+    <strong>第 2 步：git commit -m "存档说明"</strong><br>
+    把暂存区里的东西永久保存。<br><br>
+    <strong>类比游戏：</strong><br>
+    🎮 存档时你会取个名字：<br>
+    "打Boss前"、"通了一周目"<br><br>
+    <strong>git 也一样：</strong><br>
+    -m 后面写你这次改了啥<br>
+    比如 "添加了首页"、"修复了登录bug"<br><br>
+    👉 点「git commit」按钮存档。`,
+    
+    `<strong>✏️ 继续改，再存档</strong><br><br>
+    真实工作就是这样循环的：<br><br>
+    <span style="color:#d2991d;">修改文件</span> → <span style="color:#3fb950;">git add</span> → <span style="color:#58a6ff;">git commit</span><br>
+    改 → 暂存 → 存档 → 改 → 暂存 → 存档...<br><br>
+    每次存档都是一个 <strong>安全点</strong>。<br>
+    改崩了就回到上一个安全点。<br><br>
+    👉 点「修改所有文件」再「一键存档」。`,
+    
+    `<strong>📜 git log = 查看存档列表</strong><br><br>
+    想看自己存过哪些档？<br>
+    <span class="highlight">git log</span> 一条命令搞定。<br><br>
+    每个存档显示：<br>
+    • 唯一编号（hash）<br>
+    • 存档说明<br>
+    • 存档时间<br><br>
+    有了编号，你想回到哪个存档都行。<br><br>
+    👉 点「git log」看看你的存档记录。`,
+    
+    `<strong>⏪ git restore = 回档！</strong><br><br>
+    改崩了？别慌，一秒回档：<br>
+    <span class="highlight">git restore 文件名</span><br><br>
+    <strong>类比游戏：</strong><br>
+    🎮 打Boss输了 → 读档重来<br>
+    你的文件会回到上一个存档的状态。<br><br>
+    <span style="color:#f85149;">⚠️ 注意：</span><br>
+    回档会覆盖当前的文件内容！<br>
+    如果有些改动想保留，先备份。<br><br>
+    👉 点「git restore」试试回档效果。`,
+  ];
+  
+  el.innerHTML = texts[state.step];
+}
+
+function switchStep(n) {
+  state.step = n;
+  document.querySelectorAll('.step').forEach((s, i) => {
+    s.className = 'step';
+    if (i === n) s.classList.add('active');
+    if (i < n) s.classList.add('done');
+  });
+  renderAll();
+}
+
+function nextStep() { switchStep(state.step + 1); }
+
+function initRepo() {
+  state.repoInit = true;
+  renderAll();
+}
+
+function editFile() {
+  const f = state.files.find(f => f.name === 'index.html');
+  f.content = '<h1>你好世界！</h1><p>我改过了</p>';
+  renderAll();
+}
+
+function stageFile() {
+  if (state.files.find(f => f.name === 'index.html').content === '<h1>你好世界</h1>') {
+    alert('先点「修改 index.html」再暂存！');
+    return;
+  }
+  state.staged = state.staged.filter(s => s.name !== 'index.html');
+  const f = state.files.find(f => f.name === 'index.html');
+  state.staged.push({ name: f.name, content: f.content });
+  renderAll();
+}
+
+function commit() {
+  if (state.staged.length === 0) {
+    alert('暂存区是空的！先 git add 把文件放入暂存区。');
+    return;
+  }
+  const id = 'a' + Math.random().toString(36).substring(2, 9);
+  state.commits.push({
+    id,
+    msg: '存档：添加了首页',
+    files: state.staged.map(s => ({ name: s.name, content: s.content })),
+  });
+  state.staged = [];
+  renderAll();
+}
+
+function editAllFiles() {
+  state.files.forEach(f => {
+    f.content = f.content + ' [v2 改过了]';
+  });
+  renderAll();
+}
+
+function stageAndCommit() {
+  state.staged = state.files.map(f => ({ name: f.name, content: f.content }));
+  const id = 'b' + Math.random().toString(36).substring(2, 9);
+  state.commits.push({
+    id,
+    msg: '存档：升级到v2版本',
+    files: state.staged.map(s => ({ name: s.name, content: s.content })),
+  });
+  state.staged = [];
+  renderAll();
+}
+
+function showLog() {
+  alert('📜 存档历史：\n\n' + state.commits.map(c => `${c.id} — ${c.msg}`).join('\n'));
+}
+
+function restore() {
+  if (state.commits.length < 2) {
+    alert('至少要两个存档才能演示回档！');
+    return;
+  }
+  const prev = state.commits[state.commits.length - 1];
+  state.files = prev.files.map(f => ({ name: f.name, content: f.content, status: 'working' }));
+  state.staged = [];
+  alert('✅ 已回到上一个存档！看左边文件列表，内容恢复到了存档时的状态。');
+  renderAll();
+}
+
+function renderAll() {
+  renderFiles();
+  renderCommands();
+  renderExplanation();
+}
+
+renderAll();
+</script>
+</body>
+</html>
